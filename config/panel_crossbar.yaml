@@ -1,0 +1,95 @@
+# Saanjh v3.2 on the existing crossbar panel (PSG folder: "Smart Multi-Source Power Monitoring and
+# Automatic Load Transfer System"): 16 Schneider LC1D25 contactors in 4 groups, four 7-channel
+# RS-485 relay modules, 2 x PZEM-016, MFM 14DC-M1 DC meter(s), 2 x 12 V inverters, Raspberry Pi 5.
+#
+# Working reading of the panel (CHECK IT with tools/busscan.py and tools/relay_probe.py):
+#   relay module  = one contactor group = one OUTPUT (a load group)
+#   relays 1-4    = that group's four source contactors (AC1, AC2, INV1, INV2), interlocked
+#   relays 5-7    = unused today -> the new load-layer circuits (comfort, heavy, deferrable)
+# The project document gives modules 26/27/28 with "default relay" 4/5/6, which fits this reading;
+# the fourth module is assumed to be at the factory address 25. All numbers below marked TBC are
+# placeholders until traced.
+#
+# Watts are BENCH watts (lamps). The digital twin runs the same dispatcher at field scale.
+
+name: "Crossbar panel, Saanjh v3.2 (source + load distribution)"
+plan_every_min: 10           # grid minutes between plans (a 10-min step, like the voltage recording)
+speed: 60                    # grid seconds per wall second when running live: 10 grid min = 10 s
+
+bus: {port: /dev/ttyUSB0, baud: 9600}
+
+devices:                     # every address TBC (tools/busscan.py)
+  dc1:   {type: mfm14dc, address: 1, float_order: CDAB}      # existing, battery of inverter 1
+  dc2:   {type: mfm14dc, address: 2, float_order: CDAB}      # existing (2nd DC meter in the BOM)
+  ac1:   {type: pzem016, address: 3}                         # existing, source AC1
+  ac2:   {type: pzem016, address: 4}                         # existing, source AC2
+  o1m:   {type: pzem014, address: 5}                         # NEW: one per output
+  o2m:   {type: pzem014, address: 6}                         # NEW
+  o3m:   {type: pzem014, address: 7}                         # NEW
+  o4m:   {type: pzem014, address: 8}                         # NEW
+  inv1m: {type: pzem014, address: 9}                         # NEW (recommended): inverter 1 output
+  inv2m: {type: pzem014, address: 10}                        # NEW (recommended): inverter 2 output
+
+relay_modules:               # slave address per output's module, TBC
+  O1: {slave: 26, register_base: 3, write_fc: 6, on_value: 1, off_value: 0}
+  O2: {slave: 27, register_base: 3, write_fc: 6, on_value: 1, off_value: 0}
+  O3: {slave: 28, register_base: 3, write_fc: 6, on_value: 1, off_value: 0}
+  O4: {slave: 25, register_base: 3, write_fc: 6, on_value: 1, off_value: 0}
+
+sources:
+  AC1:  {kind: phase, meter: ac1, cap_w: 200, replay: R}     # cap_w: emulated phase / load limit on the bench
+  AC2:  {kind: phase, meter: ac2, cap_w: 200, replay: Y}     # feed through the lab variac to make a weak phase
+  INV1: {kind: inverter, meter: inv1m, dc_meter: dc1, cap_w: 150,
+         battery: {wh: 72, v_empty: 11.0, v_full: 12.6}, pv_w: 0}      # 12 V 6 Ah Li-ion (BOM)
+  INV2: {kind: inverter, meter: inv2m, dc_meter: dc2, cap_w: 150,        # 200 W inverters, planned at 150 W
+         battery: {wh: 72, v_empty: 11.0, v_full: 12.6}, pv_w: 0}
+
+outputs:                     # contactors: relay number on this output's module for each source,
+                             # or "slave/relay" (e.g. "27/1") if the trace shows groups are per source
+  O1:
+    label: "Health sub-centre"
+    cls: critical
+    meter: o1m
+    default: AC1
+    contactors: {AC1: 1, AC2: 2, INV1: 3, INV2: 4}
+    circuits:
+      essential: {w: 9}                                       # wired straight: on whenever the group is fed
+      comfort:   {w: 15, relay: 5, when: [["08:00", "20:00"]]}
+      heavy:     {w: 40, relay: 6, when: [["10:00", "17:00"]]}
+  O2:
+    label: "Homes A"
+    cls: residential
+    meter: o2m
+    default: AC2
+    contactors: {AC1: 1, AC2: 2, INV1: 3, INV2: 4}
+    circuits:
+      essential: {w: 9}
+      comfort:   {w: 15, relay: 5, when: [["06:00", "08:00"], ["18:30", "22:30"]]}
+      heavy:     {w: 60, relay: 6, when: [["06:30", "08:00"], ["19:00", "22:00"]]}
+  O3:
+    label: "Homes B"
+    cls: residential
+    meter: o3m
+    default: AC2
+    contactors: {AC1: 1, AC2: 2, INV1: 3, INV2: 4}
+    circuits:
+      essential: {w: 9}
+      comfort:   {w: 15, relay: 5, when: [["06:00", "08:00"], ["19:00", "22:30"]]}
+      heavy:     {w: 60, relay: 6, when: [["13:00", "16:00"], ["19:30", "22:00"]]}
+  O4:
+    label: "Water pump + street lights"
+    cls: community
+    meter: o4m
+    default: AC1
+    contactors: {AC1: 1, AC2: 2, INV1: 3, INV2: 4}
+    circuits:
+      essential:  {w: 15, when: [["18:15", "05:45"]]}         # street lights (wired straight)
+      deferrable: {w: 40, relay: 7, kwh_day: 0.12, window: ["06:00", "18:00"]}   # pump: 3 h of 40 W
+
+interlock: {dead_time_s: 0.5, min_dwell_s: 5.0}              # break-before-make on every transfer
+
+dispatcher: {dwell_min: 60, confirm_min: 10, restore_min: 20, reserve_soc: 0.4, min_soc: 0.15}
+
+replay:                      # optional hardware-in-the-loop: phase voltages from the recording
+  file: data/phase_voltage_ist.csv
+  start: "2025-08-08 00:00"

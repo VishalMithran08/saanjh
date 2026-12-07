@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+runs/
+*.log
+.pytest_cache/
+saanjh_ml/*.json
+saanjh_ml/figs/

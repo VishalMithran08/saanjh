@@ -1,0 +1,116 @@
+# Saanjh v3.2 on the existing crossbar panel: the REAL map, taken from the panel's own code
+# (~/Downloads/pzem_read_fixed.py on the Pi) and the wire labels in the photos.
+#
+#   relay module 25 -> output O1   (its default source: DC1)      relay register 3 = DC1 (inverter 1)
+#   relay module 26 -> output O2   (default DC2)                  relay register 4 = DC2 (inverter 2)
+#   relay module 27 -> output O3   (default AC1)                  relay register 5 = AC1 (socket, PZEM 3)
+#   relay module 28 -> output O4   (default AC2)                  relay register 6 = AC2 (socket, PZEM 4)
+#   relay register 7 = the spare (5th) relay on each module -> one switchable load circuit per output
+#
+# the panel's original priority order (priority_updated.py) keeps module 25 longest and drops 28 first, so
+# O1 = critical, O2/O3 = residential, O4 = community.
+#
+# Lamp wattages below are PLACEHOLDERS for the bench load board: change them to the real lamps.
+
+name: "panel: Saanjh v3.2 source + load distribution"
+plan_every_min: 10            # Saanjh plans every 10 grid minutes (and at once when a source changes)
+speed: 60                     # live runs: 1 wall second = 1 grid minute, so a day takes 24 minutes
+
+bus: {port: /dev/ttyAMA0, baud: 9600}
+
+devices:
+  dc1: {type: mfm_dc, address: 1}      # battery of inverter 1 (the original panel software: "Phase 1 (DC1)")
+  dc2: {type: mfm_dc, address: 2}      # battery of inverter 2 (the original panel software: "Phase 2 (DC2)")
+  ac1: {type: pzem016, address: 3}       # AC socket 1, CT "TC3" (the original panel software: "Phase 3 (AC1)")
+  ac2: {type: pzem016, address: 4}       # AC socket 2, CT "TC4" (the original panel software: "Phase 4 (AC2)")
+  # When the output meters arrive, add them here and set `meter:` on each output below, e.g.
+  # o1m: {type: pzem014, address: 5}
+
+relay_modules:                # register_base 1 -> a relay number below IS its Modbus register
+  O1: {slave: 25, register_base: 1, write_fc: 6, on_value: 1, off_value: 0, verify: true}
+  O2: {slave: 26, register_base: 1, write_fc: 6, on_value: 1, off_value: 0, verify: true}
+  O3: {slave: 27, register_base: 1, write_fc: 6, on_value: 1, off_value: 0, verify: true}
+  O4: {slave: 28, register_base: 1, write_fc: 6, on_value: 1, off_value: 0, verify: true}
+
+# battery.wh and pv_w drive the SIMULATED panel only (--mock): a field-like solar battery inverter scaled to
+# the bench (2.4 h of the planned 150 W, 120 W of panels at noon). On --hw the state of charge is read from
+# the DC meter's voltage between v_empty and v_full, so these two numbers do not matter there; set pv_w: 0
+# if the bench inverters have no panels (it only feeds Saanjh's "use solar before it is spilled" rule).
+# transfer_rating_w is what the panel's original code (pzem_read_safe.py) checks before moving load onto a source.
+sources:
+  DC1: {kind: inverter, dc_meter: dc1, cap_w: 150,                     # 200 W inverter, planned at 150 W AC
+        battery: {wh: 360, v_empty: 10.0, v_full: 12.6, soc0: 0.9, reconnect_soc: 0.1}, pv_w: 120,
+        transfer_fail_v: 10.0, transfer_restore_v: 11.5, transfer_rating_w: 170}   # the panel's original DC thresholds and rating
+  DC2: {kind: inverter, dc_meter: dc2, cap_w: 150,
+        battery: {wh: 360, v_empty: 10.0, v_full: 12.6, soc0: 0.9, reconnect_soc: 0.1}, pv_w: 120,
+        transfer_fail_v: 10.0, transfer_restore_v: 11.5, transfer_rating_w: 170}
+  AC1: {kind: phase, meter: ac1, cap_w: 120, replay: R,                # bench "phase limit" (C6 MCB is 1380 W)
+        transfer_fail_v: 180.0, transfer_restore_v: 210.0, transfer_rating_w: 1200}  # the panel's original AC thresholds and rating
+  AC2: {kind: phase, meter: ac2, cap_w: 120, replay: Y,
+        transfer_fail_v: 180.0, transfer_restore_v: 210.0, transfer_rating_w: 1200}
+
+outputs:
+  O1:
+    label: "O1 Health centre"
+    cls: critical
+    default: DC1
+    contactors: {DC1: 3, DC2: 4, AC1: 5, AC2: 6}
+    circuits:
+      essential: {w: 9}                                          # lamp wired straight on the output
+      comfort:   {w: 40, relay: 7, when: [["08:00", "20:00"]]}
+  O2:
+    label: "O2 Homes A"
+    cls: residential
+    default: DC2
+    contactors: {DC1: 3, DC2: 4, AC1: 5, AC2: 6}
+    circuits:
+      essential: {w: 9}
+      comfort:   {w: 60, relay: 7, when: [["06:00", "09:00"], ["18:00", "23:00"]]}
+  O3:
+    label: "O3 Homes B"
+    cls: residential
+    default: AC1
+    contactors: {DC1: 3, DC2: 4, AC1: 5, AC2: 6}
+    circuits:
+      essential: {w: 9}
+      heavy:     {w: 60, relay: 7, when: [["12:00", "16:00"], ["19:00", "22:30"]]}
+  O4:
+    label: "O4 Pump + street lights"
+    cls: community
+    default: AC2
+    contactors: {DC1: 3, DC2: 4, AC1: 5, AC2: 6}
+    circuits:
+      essential:  {w: 15, when: [["18:15", "05:45"]]}               # street light
+      deferrable: {w: 40, relay: 7, kwh_day: 0.12, window: ["06:00", "18:00"]}   # pump: 3 h of 40 W
+
+interlock: {dead_time_s: 0.3, min_dwell_s: 1.0}   # break-before-make; 1 s like the panel's original cooldown
+
+dispatcher:
+  dwell_min: 60               # no voluntary move of an output within 60 grid minutes of its last one
+  confirm_min: 10             # a sagging phase must stay outside +/-10 % this long before it is called poor
+  restore_min: 20             # a source that came back must read healthy this long before loads move back
+  reserve_soc: 0.4            # below this the battery serves only floors (essentials, the health centre)
+  min_soc: 0.15               # below this the battery is not used at all
+  unit_w: 100                 # bench watts per "kW" in the cost weights (100 W on the bench ~ 1 kW in the field)
+  reserve_floors_only: true
+  probation_fallback: true    # a dark output may take a source still on probation, for its essentials only
+
+# The "evening test" (console button, and the A/B day). Times are grid times of day; the console button
+# starts it one minute from now and keeps the spacing.
+scenario:
+  - {at: "18:00", do: limit, value: 0.6}      # DISCOM load limit: each phase may carry 60 % for the evening peak
+  - {at: "18:30", do: fail, source: AC1}      # phase 1 supply lost
+  - {at: "18:50", do: fail, source: DC2}      # inverter 2 trips
+  - {at: "20:00", do: restore, source: AC1}
+  - {at: "20:30", do: restore, source: DC2}
+  - {at: "21:30", do: limit, value: 1.0}
+
+replay:                       # mock / hardware-in-the-loop: AC1 and AC2 follow the recorded R and Y phases
+  file: data/phase_voltage_ist.csv
+  start: "2025-08-08 00:00"
+
+publish:                      # what the fused controller writes (each can be switched off on the command line)
+  mqtt: {broker: broker.emqx.io, port: 1883, legacy_topic: power/data, saanjh_topic: saanjh/state}
+  # The password is read from the environment (SAANJH_DB_PASSWORD), so it never sits in a file you share.
+  mysql: {host: localhost, user: solaruser, database: power_monitor, password_env: SAANJH_DB_PASSWORD, saanjh_every_s: 5}
+  data_json: /home/pi/Downloads/data.json

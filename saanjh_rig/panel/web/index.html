@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saanjh panel console</title>
+<style>
+@font-face { font-family: "Barlow SC"; font-weight: 400; font-display: swap;
+  src: url("/fonts/barlow-semi-condensed-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow SC"; font-weight: 500; font-display: swap;
+  src: url("/fonts/barlow-semi-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow SC"; font-weight: 700; font-display: swap;
+  src: url("/fonts/barlow-semi-condensed-latin-700-normal.woff2") format("woff2"); }
+
+/* High-performance HMI: a quiet grey panel, greyscale for normal state, colour only for what needs
+   attention. The one warm colour is a lit essential lamp. */
+:root {
+  color-scheme: light;
+  --panel: #d6d9d4;        /* painted panel steel */
+  --raised: #e6e8e4;       /* readouts, cards */
+  --sunk: #c3c8c2;         /* tracks, idle chips */
+  --rule: #a9afa9;
+  --ink: #1d2224;          /* text and live conductors */
+  --ink-2: #474f53;
+  --ink-3: #7c8589;        /* dead conductors, faint text */
+  --lamp: #ffc84a;
+  --lamp-core: #fff1c4;
+  --lamp-halo: rgba(255, 178, 36, .65);
+  --alarm: #b3261e;
+  --alarm-bg: #f3d2ce;
+  --alarm-ink: #6e1510;
+  --warn-bg: #efdcae;
+  --warn-ink: #573a00;
+  --warn-edge: #a77b10;
+  --test: #2c5c9c;
+  --test-bg: #d8e3f2;
+  --focus: #1658d0;
+  --dark0: #eceee9; --dark1: #b7bcb5; --dark2: #8a918b; --dark3: #5a615d; --dark4: #1d2224;
+  --bus-live: 5px; --bus-dead: 2px; --feed-live: 4px; --feed-dead: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --panel: #272b2d; --raised: #31363a; --sunk: #202426; --rule: #4b5256;
+    --ink: #e4e8e6; --ink-2: #b2babd; --ink-3: #6c7579;
+    --lamp: #ffc94d; --lamp-core: #fff3cc; --lamp-halo: rgba(255, 186, 52, .7);
+    --alarm: #ff6f61; --alarm-bg: #4a1f1c; --alarm-ink: #ffd6d1;
+    --warn-bg: #4a3c17; --warn-ink: #f6e3b0; --warn-edge: #d9a92c;
+    --test: #8db3ee; --test-bg: #20304a; --focus: #7fb0ff;
+    --dark0: #586064; --dark1: #454c50; --dark2: #34393c; --dark3: #1f2325; --dark4: #0c0e0f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --panel: #272b2d; --raised: #31363a; --sunk: #202426; --rule: #4b5256;
+  --ink: #e4e8e6; --ink-2: #b2babd; --ink-3: #6c7579;
+  --lamp: #ffc94d; --lamp-core: #fff3cc; --lamp-halo: rgba(255, 186, 52, .7);
+  --alarm: #ff6f61; --alarm-bg: #4a1f1c; --alarm-ink: #ffd6d1;
+  --warn-bg: #4a3c17; --warn-ink: #f6e3b0; --warn-edge: #d9a92c;
+  --test: #8db3ee; --test-bg: #20304a; --focus: #7fb0ff;
+  --dark0: #586064; --dark1: #454c50; --dark2: #34393c; --dark3: #1f2325; --dark4: #0c0e0f;
+}
+
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body {
+  margin: 0; background: var(--panel); color: var(--ink);
+  font-family: "Barlow SC", "Barlow Semi Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif;
+  font-weight: 400; line-height: 1.35; -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; font-weight: 700; }
+h2 { font-size: 1.125rem; letter-spacing: .01em; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.page { max-width: 1480px; margin: 0 auto; padding: 1rem 1.5rem 2rem; }
+
+/* ---------- header ---------- */
+.top { display: grid; grid-template-columns: auto auto 1fr auto; gap: .75rem 1.75rem; align-items: center; }
+.brand h1 { font-size: 1.5rem; line-height: 1.1; }
+.brand p { margin: .1rem 0 0; color: var(--ink-2); font-size: .95rem; }
+.mode { justify-self: start; padding: .3rem .7rem; border-radius: 3px; font-weight: 500; font-size: .95rem;
+  background: var(--test-bg); color: var(--test); border: 1px solid var(--test); }
+.mode[data-m="LISTEN-ONLY"] { background: var(--raised); color: var(--ink-2); border-color: var(--rule); }
+.mode[data-m="ARMED"] { background: var(--alarm); color: #fff; border-color: var(--alarm); font-weight: 700; }
+.clock { justify-self: end; text-align: right; }
+.clock b { display: block; font-size: 2.6rem; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; }
+.clock small { color: var(--ink-2); font-size: .9rem; }
+.policy { display: inline-grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.policy button { border: 0; background: var(--raised); padding: .45rem 1rem .5rem; cursor: pointer; text-align: left; min-width: 9.5rem; }
+.policy button + button { border-left: 2px solid var(--ink); }
+.policy button b { display: block; font-size: 1.15rem; }
+.policy button small { color: var(--ink-2); font-size: .85rem; }
+.policy button[aria-checked="true"] { background: var(--ink); color: var(--panel); }
+.policy button[aria-checked="true"] small { color: var(--sunk); }
+
+.banner { margin: .75rem 0 0; padding: .55rem .8rem; border-radius: 3px; font-weight: 500; display: none; }
+.banner.on { display: block; }
+.banner.armed { background: var(--alarm); color: #fff; }
+.banner.lost { background: var(--alarm-bg); color: var(--alarm-ink); border: 1px solid var(--alarm); }
+
+/* ---------- 24 h band ---------- */
+.day { position: relative; margin: 1.1rem 0 .25rem; height: 2.6rem; }
+.day .track { position: absolute; left: 0; right: 0; top: .55rem; height: .7rem; background: var(--sunk); border-radius: 2px; }
+.day .eve { position: absolute; top: .55rem; height: .7rem; background: var(--rule); opacity: .55; }
+.day .hr { position: absolute; top: 1.45rem; transform: translateX(-50%); font-size: .8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.day .tick { position: absolute; top: .3rem; width: 2px; height: 1.2rem; background: var(--test); transform: translateX(-1px); }
+.day .needle { position: absolute; top: 0; width: 3px; height: 1.85rem; background: var(--ink); transform: translateX(-1.5px); }
+.day .needle::after { content: ""; position: absolute; left: -4px; top: -2px; border: 5.5px solid transparent; border-top-color: var(--ink); }
+.next { margin: .1rem 0 0; color: var(--ink-2); font-size: .95rem; min-height: 1.3em; }
+.next b { color: var(--test); }
+
+/* ---------- main layout ---------- */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1.5rem; margin-top: 1rem; align-items: start; }
+.card { background: var(--raised); border: 1px solid var(--rule); border-radius: 4px; padding: 1rem 1.1rem; }
+.mimic-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.legend { display: flex; gap: 1.1rem; flex-wrap: wrap; color: var(--ink-2); font-size: .88rem; }
+.legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.lg-k { width: .8rem; height: .8rem; border: 2px solid var(--ink-3); display: inline-block; }
+.lg-k.c { background: var(--ink); border-color: var(--ink); }
+.lg-l { width: 1.6rem; display: inline-block; height: var(--bus-live); background: var(--ink); }
+.lg-l.d { height: 0; border-top: var(--bus-dead) dashed var(--ink-3); }
+
+/* the crossbar: rows are source bus bars, columns are output feeders */
+.mx { display: grid; grid-template-columns: 6.2rem repeat(4, minmax(4.2rem, 1fr)) minmax(15.5rem, 1.55fr); }
+.colhead { text-align: center; font-weight: 700; font-size: 1.05rem; padding-bottom: .25rem; position: relative; }
+.colhead::after { content: ""; position: absolute; left: 50%; bottom: -1px; height: .5rem; transform: translateX(-50%);
+  width: var(--fw, var(--feed-dead)); background: var(--fc, var(--ink-3)); }
+.bus { display: flex; flex-direction: column; justify-content: center; position: relative; padding-right: .6rem; min-height: 5.4rem; }
+.bus b { font-size: 1.35rem; line-height: 1.05; }
+.bus span { color: var(--ink-2); font-size: .85rem; }
+.x { position: relative; min-height: 5.4rem; }
+.x::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  height: var(--bus-dead); border-top: var(--bus-dead) dashed var(--ink-3); }
+.x.bl::before { height: var(--bus-live); background: var(--ink); border-top: 0; }
+.x.first::before { left: -.6rem; }
+.x::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: var(--feed-dead); background: var(--ink-3); }
+.x.fl::after { width: var(--feed-live); background: var(--ink); }
+.k { position: absolute; left: 50%; top: 50%; width: 1.25rem; height: 1.25rem; transform: translate(-50%, -50%);
+  background: var(--raised); border: 2px solid var(--ink-3); z-index: 1; }
+.x.closed .k { background: var(--ink); border-color: var(--ink); }
+.x.flip .k { animation: flip .9s ease-out; }
+@keyframes flip { 0% { box-shadow: 0 0 0 0 var(--ink); } 100% { box-shadow: 0 0 0 .9rem transparent; } }
+
+.ro { display: grid; grid-template-columns: 1fr auto; gap: .2rem .6rem; align-content: center; padding: .45rem 0 .45rem 1rem;
+  border-left: 1px solid var(--rule); min-height: 5.4rem; }
+.ro .v { font-size: 1.55rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.ro .v small { font-size: .95rem; font-weight: 400; color: var(--ink-2); }
+.ro .state { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; font-size: .9rem; color: var(--ink-2); }
+.ro .act { grid-row: 1 / span 2; grid-column: 2; align-self: start; }
+.ro .lw { white-space: nowrap; }
+.load { grid-column: 1; display: flex; align-items: center; gap: .5rem; font-size: .88rem; color: var(--ink-2); }
+.bar { position: relative; flex: 1; height: .5rem; background: var(--sunk); border-radius: 1px; min-width: 4rem; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-2); border-radius: 1px; }
+.bar.over i { background: var(--alarm); }
+.extra { grid-column: 1 / -1; font-size: .85rem; color: var(--ink-2); display: flex; gap: .9rem; flex-wrap: wrap; }
+
+.chip { display: inline-flex; align-items: center; gap: .3rem; padding: .05rem .45rem; border-radius: 3px; font-size: .85rem; font-weight: 500; line-height: 1.5; }
+.chip svg { width: .85rem; height: .85rem; flex: none; }
+.chip.warn { background: var(--warn-bg); color: var(--warn-ink); box-shadow: inset 0 0 0 1px var(--warn-edge); }
+.chip.alarm { background: var(--alarm-bg); color: var(--alarm-ink); box-shadow: inset 0 0 0 1px var(--alarm); }
+.chip.test { background: var(--test-bg); color: var(--test); box-shadow: inset 0 0 0 1px var(--test); }
+.chip.plain { color: var(--ink-2); padding-left: 0; }
+
+.btn { border: 1.5px solid var(--ink); background: transparent; padding: .35rem .75rem; border-radius: 3px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--sunk); }
+.btn.solid { background: var(--ink); color: var(--panel); }
+.btn.solid:hover { background: var(--ink-2); }
+.btn.confirm { background: var(--alarm); border-color: var(--alarm); color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+/* outputs: where each feeder ends */
+.outs-gap { grid-column: 1; }
+.out { position: relative; margin: 0 .3rem; padding: 1.1rem .7rem .7rem; background: var(--raised); border: 1px solid var(--rule);
+  border-top: 3px solid var(--ink-3); border-radius: 0 0 4px 4px; min-width: 0; }
+.out.fed { border-top-color: var(--ink); }
+.out::before { content: ""; position: absolute; left: 50%; top: -1.2rem; height: 1.2rem; transform: translateX(-50%);
+  width: var(--feed-dead); background: var(--ink-3); }
+.out.fed::before { width: var(--feed-live); background: var(--ink); }
+.out h3 { font-size: 1.05rem; line-height: 1.15; }
+.out .cls { color: var(--ink-2); font-size: .85rem; }
+.out .src { margin-top: .5rem; display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; }
+.out .src b { font-size: 1.3rem; }
+.out .src span { color: var(--ink-2); font-size: .85rem; }
+.out .pw { font-size: .9rem; color: var(--ink-2); margin-top: .1rem; font-variant-numeric: tabular-nums; }
+.out .pw b { color: var(--ink); font-size: 1.05rem; }
+.circs { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.circs li { display: grid; grid-template-columns: 1.6rem 1fr; gap: .15rem .4rem; align-items: center; font-size: .88rem; }
+.circs li .st { grid-column: 2; color: var(--ink-2); font-size: .8rem; line-height: 1.1; }
+.glyph { width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; }
+.glyph svg { width: 1.15rem; height: 1.15rem; stroke: var(--ink-3); fill: none; stroke-width: 1.8; }
+.c-on .glyph { background: var(--ink); }
+.c-on .glyph svg { stroke: var(--raised); }
+.c-shed .glyph { background: repeating-linear-gradient(135deg, var(--sunk) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.c-dark .glyph { box-shadow: inset 0 0 0 2px var(--alarm); }
+.c-dark .glyph svg { stroke: var(--alarm); }
+.c-dark .st { color: var(--alarm) !important; font-weight: 500; }
+/* the lamp: the one warm thing on the panel */
+.c-lit .glyph { background: radial-gradient(circle at 50% 45%, var(--lamp-core) 0 30%, var(--lamp) 62%);
+  box-shadow: 0 0 .9rem .2rem var(--lamp-halo); }
+.c-lit .glyph svg { stroke: #5a3d00; }
+.locked { margin-top: .4rem; }
+
+.notes { margin: .9rem 0 0; color: var(--ink-2); font-size: .9rem; }
+.notes:empty { display: none; }
+
+/* ---------- side: tests and log ---------- */
+.side { display: grid; gap: 1rem; }
+.tests h2, .log h2 { margin-bottom: .6rem; }
+.field { display: grid; gap: .35rem; margin-bottom: .9rem; }
+.field label { font-weight: 500; }
+.field .row { display: flex; gap: .6rem; align-items: center; }
+.field input[type=range] { flex: 1; accent-color: var(--ink); }
+.field output { min-width: 3.2rem; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.help { color: var(--ink-2); font-size: .85rem; margin: 0; }
+.btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+.log ol { list-style: none; margin: 0; padding: 0; max-height: 26rem; overflow: auto; }
+.log li { display: grid; grid-template-columns: 2.8rem 1fr; gap: .5rem; padding: .32rem 0; border-top: 1px solid var(--rule); font-size: .9rem; }
+.log li:first-child { border-top: 0; }
+.log time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.log .k-TRIP, .log .k-FAULT { color: var(--alarm); font-weight: 500; }
+.log .k-test, .log .k-policy { color: var(--test); }
+.log .who { color: var(--ink-3); font-size: .8rem; margin-left: .3rem; }
+.log .empty { color: var(--ink-2); border: 0; display: block; }
+
+/* ---------- results ---------- */
+.results { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr); gap: 1.5rem; margin-top: 1.5rem; align-items: start; }
+table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+th, td { padding: .4rem .5rem; text-align: right; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+thead th { font-weight: 700; border-bottom: 2px solid var(--ink); }
+td.best { font-weight: 700; }
+.results .lead { margin: .2rem 0 .8rem; color: var(--ink-2); font-size: .93rem; max-width: 70ch; }
+.ab-top { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
+.ab-status { color: var(--ink-2); font-size: .9rem; }
+.strips { margin-top: 1.1rem; }
+.strip-row { display: grid; grid-template-columns: 4.2rem 1fr; gap: .6rem; align-items: center; margin-bottom: .45rem; }
+.strip-row b { font-size: .95rem; }
+.strip { display: grid; grid-template-columns: repeat(144, 1fr); height: 1.6rem; border: 1px solid var(--rule); }
+.strip i { display: block; background: var(--dark0); }
+.strip i[data-d="1"] { background: var(--dark1); }
+.strip i[data-d="2"] { background: var(--dark2); }
+.strip i[data-d="3"] { background: var(--dark3); }
+.strip i[data-d="4"] { background: var(--dark4); }
+.axis { display: grid; grid-template-columns: 4.2rem 1fr; gap: .6rem; }
+.axis > div { position: relative; height: 1.2rem; font-size: .78rem; color: var(--ink-2); }
+.axis > div > span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.axis em { position: absolute; top: -.15rem; width: 2px; height: .45rem; background: var(--test); transform: translateX(-1px); }
+.scale { display: flex; gap: .9rem; align-items: center; font-size: .82rem; color: var(--ink-2); margin-top: .5rem; flex-wrap: wrap; }
+.scale span { display: inline-flex; gap: .3rem; align-items: center; }
+.scale i { width: .9rem; height: .9rem; border: 1px solid var(--rule); display: inline-block; }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--panel); padding: .35rem .55rem; border-radius: 3px;
+  font-size: .85rem; z-index: 10; display: none; font-variant-numeric: tabular-nums; max-width: 18rem; }
+footer { margin-top: 1.75rem; color: var(--ink-2); font-size: .85rem; display: flex; gap: 1.2rem; flex-wrap: wrap; justify-content: space-between; }
+footer button { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; color: var(--ink-2); }
+
+/* ---------- narrower screens ---------- */
+@media (max-width: 1180px) {
+  .layout, .results { grid-template-columns: 1fr; }
+  .side { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  .page { padding: .75rem 1rem 1.5rem; }
+  .top { grid-template-columns: 1fr auto; }
+  .brand { grid-column: 1 / -1; }
+  .clock { grid-column: 2; grid-row: 2; }
+  .mode { grid-column: 1; grid-row: 2; align-self: center; }
+  .policy { grid-column: 1 / -1; }
+  .side { grid-template-columns: 1fr; }
+  .mx { grid-template-columns: 3.6rem repeat(4, minmax(0, 1fr)); }
+  .ro { grid-column: 1 / -1; border-left: 0; border-bottom: 1px solid var(--rule); padding: .2rem 0 .6rem; min-height: 0; margin-bottom: .3rem; }
+  .bus b { font-size: 1.1rem; }
+  .bus span { display: none; }
+  .bus, .x { min-height: 3.4rem; }
+  .x::before { left: 0 !important; }
+  .colhead { font-size: .95rem; }
+  .outs-gap, .ro-head { display: none; }
+  .out { grid-column: span 2; margin: .5rem .25rem 0; border-top-width: 3px; }
+  .out::before { display: none; }
+  .clock b { font-size: 2rem; }
+}
+@media (max-width: 420px) {
+  .policy button { min-width: 0; padding: .4rem .6rem; }
+  .out { grid-column: 1 / -1; }
+  .mx { grid-template-columns: 3.2rem repeat(4, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .x.flip .k { animation: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="brand">
+      <h1>Saanjh panel console</h1>
+      <p>crossbar panel: 4 sources, 4 outputs, every source reachable from every output</p>
+    </div>
+    <div class="mode" id="mode" data-m="SIMULATED">Simulated panel</div>
+    <div class="clock"><b id="clock">--:--</b><small id="replay">waiting for the controller</small></div>
+    <div class="policy" role="radiogroup" aria-label="Who controls the panel">
+      <button role="radio" aria-checked="false" data-p="transfer"><b>Baseline</b><small>transfer switch only</small></button>
+      <button role="radio" aria-checked="false" data-p="saanjh"><b>Saanjh</b><small>sources and fair loads</small></button>
+    </div>
+  </header>
+  <p class="banner armed" id="armed" role="alert">Armed: buttons on this page switch the real contactors. Keep the supervisor at the panel and the emergency stop in reach.</p>
+  <p class="banner lost" id="lost" role="alert">Lost contact with the controller. Retrying every second; check that the program is still running on the Pi.</p>
+
+  <div class="day" id="day" aria-hidden="true"></div>
+  <p class="next" id="next"></p>
+
+  <main class="layout">
+    <section class="card mimic" aria-labelledby="mx-h">
+      <div class="mimic-head">
+        <h2 id="mx-h">Crossbar</h2>
+        <div class="legend" aria-hidden="true">
+          <span><i class="lg-k c"></i>contactor closed</span>
+          <span><i class="lg-k"></i>open</span>
+          <span><i class="lg-l"></i>live</span>
+          <span><i class="lg-l d"></i>no supply</span>
+        </div>
+      </div>
+      <div class="mx" id="mx"></div>
+      <p class="notes" id="notes"></p>
+    </section>
+
+    <aside class="side">
+      <section class="card tests" aria-labelledby="t-h">
+        <h2 id="t-h">Tests</h2>
+        <div class="field">
+          <label for="lim">Grid load limit on AC1 and AC2</label>
+          <div class="row"><input id="lim" type="range" min="10" max="100" step="5" value="100"><output id="limv" for="lim">100 %</output></div>
+          <p class="help">Like a DISCOM load limit: each phase may carry this share of its normal capacity. A source drawing more trips.</p>
+        </div>
+        <div class="field">
+          <span style="font-weight:500">Evening test</span>
+          <p class="help" id="scen-help">Limit 60 %, then AC1 fails, then DC2 fails, then both come back. Starts one minute from now.</p>
+          <div class="btns">
+            <button class="btn solid" id="scen">Run evening test</button>
+            <button class="btn" id="cancel">Cancel tests</button>
+          </div>
+        </div>
+        <div class="btns">
+          <button class="btn" id="reset">Reset counters</button>
+        </div>
+      </section>
+      <section class="card log" aria-labelledby="l-h">
+        <h2 id="l-h">What just happened</h2>
+        <ol id="log" aria-live="polite"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <section class="results">
+    <div class="card">
+      <h2>This run</h2>
+      <p class="lead">Counted while each policy was in control, since the start or the last reset.</p>
+      <table id="run"></table>
+    </div>
+    <div class="card">
+      <h2>Same day, both policies</h2>
+      <p class="lead" id="ab-lead">A full simulated day for each policy on the same recorded phase voltages, with the evening test at 18:00. Takes about ten seconds and never touches the relays.</p>
+      <div class="ab-top">
+        <button class="btn solid" id="ab">Run the A/B day</button>
+        <span class="ab-status" id="ab-status" aria-live="polite"></span>
+      </div>
+      <div id="ab-out"></div>
+    </div>
+  </section>
+
+  <footer>
+    <span id="foot">Data from the controller every second.</span>
+    <button id="theme" type="button">Switch light or dark</button>
+  </footer>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = (x, d = 0) => (x == null || Number.isNaN(x)) ? "–" : Number(x).toFixed(d);
+
+const ICON = {
+  essential: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>',
+  comfort: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><path d="M12 10.2C11 6 13 3.5 15.5 4.5S14.8 9.6 12 10.2M13.6 12.9c3.2 2.9 2.8 6.1.2 6.6s-3.4-4.2-1.8-6.5M10.4 12.9c-4.1 1.2-6.6-.8-5.7-3.3s5.3-.6 5.7 1.6"/></svg>',
+  heavy: '<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>',
+  deferrable: '<svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg>',
+};
+const CIRC_NAME = { essential: "Essential lights", comfort: "Comfort", heavy: "Heavy appliance", deferrable: "Pump, flexible time" };
+const TRI = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="currentColor"/><path d="M8 6v4M8 11.6v.8" stroke="#fff" stroke-width="1.6"/></svg>';
+const STOP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6l4 4v6l-4 4H5l-4-4V5z" fill="currentColor"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#fff" stroke-width="1.6"/></svg>';
+const FLASK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4M6.5 1v5L2.5 13a1.5 1.5 0 0 0 1.3 2h8.4a1.5 1.5 0 0 0 1.3-2L9.5 6V1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+
+const HEALTH = {
+  good: ["plain", "", "voltage good"],
+  degraded: ["warn", TRI, "voltage outside ±6 %"],
+  poor: ["warn", TRI, "voltage outside ±10 %"],
+  dead: ["alarm", STOP, "no supply"],
+  overvolt: ["alarm", STOP, "over 270 V"],
+};
+const KIND_WORD = { transfer: "Moved", protect: "Opened", TRIP: "Trip", FAULT: "Fault", test: "Test", policy: "Policy" };
+// In this typeface the letter O of "O1" looks like a zero, so outputs are shown as "Out 1".
+const outName = id => id.replace(/^O(\d+)$/, "Out $1");
+function logText(e) {
+  let t = e.text;
+  const m = /^(O\d+): (\S+) -> (\S+)$/.exec(t);
+  if (e.kind === "transfer" && m) {
+    const [, o, a, b] = m;
+    if (a === "open") return `${outName(o)} closed onto ${b}`;
+    if (b === "open") return `${outName(o)} opened (was on ${a})`;
+    return `${outName(o)} moved from ${a} to ${b}`;
+  }
+  return t.replace(/\bO(\d)\b/g, "Out $1").replace(/ -> /g, " to ");
+}
+
+let S = null, built = false, prevClosed = {}, armedClick = {};
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+/* ---------- build the crossbar once ---------- */
+function build(s) {
+  const mx = $("#mx");
+  mx.innerHTML = "";
+  mx.appendChild(el("div"));
+  s.outputs.forEach(o => { const h = el("div", "colhead", esc(outName(o.id))); h.id = "ch-" + o.id; mx.appendChild(h); });
+  mx.appendChild(el("div", "ro-head"));
+  s.sources.forEach(src => {
+    const b = el("div", "bus", `<b>${esc(src.id)}</b><span>${src.kind === "inverter" ? "inverter, battery" : "grid phase"}</span>`);
+    b.id = "bus-" + src.id; mx.appendChild(b);
+    s.outputs.forEach((o, j) => {
+      const x = el("div", "x" + (j === 0 ? " first" : ""), '<i class="k"></i>');
+      x.id = `x-${src.id}-${o.id}`;
+      mx.appendChild(x);
+    });
+    const ro = el("div", "ro");
+    ro.id = "ro-" + src.id;
+    ro.innerHTML = `<div class="v num"></div><div class="act"></div><div class="state"></div><div class="load"><span class="lw num"></span><span class="bar"><i></i></span></div><div class="extra"></div>`;
+    mx.appendChild(ro);
+  });
+  mx.appendChild(el("div", "outs-gap"));
+  s.outputs.forEach(o => {
+    const d = el("div", "out");
+    d.id = "out-" + o.id;
+    mx.appendChild(d);
+  });
+  built = true;
+}
+
+function srcButton(src) {
+  const act = src.forced_dead ? "restore" : "fail";
+  const label = src.forced_dead ? `Restore ${src.id}` : `Fail ${src.id}`;
+  return { act, label };
+}
+
+/* ---------- render every poll ---------- */
+function render(s) {
+  if (!built) build(s);
+  // header
+  const mode = $("#mode");
+  mode.dataset.m = s.mode;
+  mode.textContent = { SIMULATED: "Simulated panel", "LISTEN-ONLY": "Listening only: relays not driven", ARMED: "Armed: real contactors" }[s.mode] || s.mode;
+  $("#armed").classList.toggle("on", s.mode === "ARMED");
+  $("#clock").textContent = s.grid_time;
+  const d = new Date(s.replay_time.replace(" ", "T"));
+  const day = isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  $("#replay").textContent = s.replay ? `grid voltages replayed from ${day}, 1 s here is ${s.speed / 60} min` : `measured voltages, 1 s here is ${s.speed / 60} min`;
+  document.querySelectorAll(".policy button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.p === s.policy)));
+
+  renderDay(s);
+
+  // crossbar
+  const srcMap = Object.fromEntries(s.sources.map(x => [x.id, x]));
+  s.sources.forEach(src => {
+    const live = src.v >= 100;
+    s.outputs.forEach(o => {
+      const x = document.getElementById(`x-${src.id}-${o.id}`);
+      const closed = o.source === src.id;
+      x.classList.toggle("bl", live);
+      x.classList.toggle("fl", !!o.source);
+      x.classList.toggle("closed", closed);
+      const key = `${src.id}-${o.id}`;
+      if (prevClosed[key] !== undefined && prevClosed[key] !== closed) {
+        x.classList.remove("flip"); void x.offsetWidth; x.classList.add("flip");
+      }
+      prevClosed[key] = closed;
+      x.title = `${outName(o.id)} from ${src.id}: contactor ${closed ? "closed" : "open"}`;
+    });
+    const ro = document.getElementById("ro-" + src.id);
+    ro.querySelector(".v").innerHTML = src.kind === "inverter"
+      ? `${src.soc == null ? "–" : fmt(src.soc * 100)} <small>% battery</small>`
+      : `${fmt(src.v, 1)} <small>V</small>`;
+    let [hc, hi, ht] = HEALTH[src.health] || ["plain", "", src.health];
+    if (src.kind === "inverter" && src.health === "good") ht = "running";
+    if (src.health === "dead" && src.v >= 100 && !src.tripped_until) { hc = "warn"; hi = TRI; ht = "back, being checked before use"; }
+    if (src.kind === "inverter" && src.health === "dead" && !src.forced_dead && !src.tripped_until && src.soc != null && src.soc <= 0.15) ht = "battery too low";
+    const st = [];
+    if (src.tripped_until) st.push(`<span class="chip alarm">${STOP}tripped until ${esc(src.tripped_until)}</span>`);
+    else if (src.health !== "good") st.push(`<span class="chip ${hc}">${hi}${esc(ht)}</span>`);
+    else st.push(`<span class="chip plain">${esc(ht)}</span>`);
+    if (src.forced_dead) st.push(`<span class="chip test">${FLASK}failed by test</span>`);
+    st.push(`<span title="What the baseline rules see">Baseline sees: ${esc(src.transfer)}</span>`);
+    ro.querySelector(".state").innerHTML = st.join("");
+    const pct = src.cap > 0 ? Math.min(1.2, src.p / src.cap) : 0;
+    ro.querySelector(".lw").textContent = `${fmt(src.p)} of ${fmt(src.cap)} W`;
+    const bar = ro.querySelector(".bar");
+    bar.classList.toggle("over", pct > 1.0001);
+    bar.querySelector("i").style.width = `${Math.min(100, pct * 100)}%`;
+    const ex = [];
+    if (src.soc != null) {
+      ex.push(`<span>${fmt(src.meter_v, 2)} V</span><span>solar ${fmt(src.pv)} W</span>`);
+      if (src.soc < 0.4) ex.push(`<span class="chip warn">${TRI}in reserve: essentials only</span>`);
+    } else {
+      ex.push(`<span>${fmt(src.meter_i, 2)} A</span>`);
+      if (s.limit_factor < 0.999) ex.push(`<span class="chip warn">${TRI}load limit ${fmt(s.limit_factor * 100)} %</span>`);
+    }
+    ro.querySelector(".extra").innerHTML = ex.join("");
+    const act = ro.querySelector(".act");
+    const { act: a, label } = srcButton(src);
+    if (!act.firstChild || act.firstChild.dataset.a !== a) {
+      act.innerHTML = "";
+      const btn = el("button", "btn", esc(label));
+      btn.dataset.a = a; btn.dataset.s = src.id;
+      btn.addEventListener("click", () => guarded(btn, `/api/${a}`, { source: src.id }, label));
+      act.appendChild(btn);
+    }
+  });
+
+  s.outputs.forEach(o => {
+    const ch = document.getElementById("ch-" + o.id);
+    ch.style.setProperty("--fw", o.source ? "var(--feed-live)" : "var(--feed-dead)");
+    ch.style.setProperty("--fc", o.source ? "var(--ink)" : "var(--ink-3)");
+    const box = document.getElementById("out-" + o.id);
+    box.classList.toggle("fed", !!o.source);
+    const name = o.label.replace(new RegExp("^" + o.id + "\\s*"), "");
+    const clsWord = { critical: "critical, never cut", residential: "homes", community: "community" }[o.cls] || o.cls;
+    const srcLine = o.source
+      ? `<b>${esc(o.source)}</b><span class="num">${fmt(o.v, o.v >= 100 && o.source.startsWith("AC") ? 1 : 0)} V${o.source !== o.default ? `, home is ${esc(o.default)}` : ""}</span>`
+      : `<b>Open</b><span>no source${o.locked ? ", locked after a fault" : ""}</span>`;
+    const capTxt = o.cap != null ? ` of a ${fmt(o.cap)} W cap` : "";
+    const items = o.circuits.map(c => {
+      let cls, word;
+      if (c.demand <= 0) { cls = "c-idle"; word = c.kind === "essential" ? "off by schedule" : "not wanted now"; }
+      else if (c.on) { cls = c.kind === "essential" ? "c-lit" : "c-on"; word = c.kind === "essential" ? "lit" : "on"; }
+      else if (o.source) { cls = "c-shed"; word = "shed to fit the cap"; }
+      else { cls = "c-dark"; word = c.kind === "essential" ? "dark" : "no supply"; }
+      return `<li class="${cls}"><span class="glyph" aria-hidden="true">${ICON[c.kind] || ICON.comfort}</span><span>${esc(CIRC_NAME[c.kind] || c.name)}</span><span class="st"><span class="num">${fmt(c.w)} W</span>, ${word}</span></li>`;
+    }).join("");
+    box.innerHTML = `<h3>${esc(name || outName(o.id))}</h3><div class="cls">${esc(outName(o.id))}, ${esc(clsWord)}</div>
+      <div class="src">${srcLine}</div>
+      <div class="pw"><b>${fmt(o.served)} W</b> of ${fmt(o.demand)} W wanted${capTxt}</div>
+      <ul class="circs">${items}</ul>`;
+  });
+
+  $("#notes").textContent = (s.notes && s.notes.length) ? "Planner: " + s.notes.join("; ") : "";
+
+  // tests
+  const lim = $("#lim");
+  if (document.activeElement !== lim && !lim.dataset.dirty) { lim.value = Math.round(s.limit_factor * 100); $("#limv").textContent = `${lim.value} %`; }
+  $("#cancel").disabled = !(s.scheduled > 0 || s.sources.some(x => x.forced_dead) || s.limit_factor < 0.999);
+  $("#scen").disabled = s.scheduled > 0;
+
+  // log
+  const log = $("#log");
+  if (!s.events.length) log.innerHTML = '<li class="empty">Nothing yet. Transfers, trips and test steps appear here.</li>';
+  else log.innerHTML = s.events.map(e => `<li><time>${esc(e.t)}</time><span class="k-${esc(e.kind)}">${esc(KIND_WORD[e.kind] || e.kind)}: ${esc(logText(e))}<span class="who">${e.policy === "transfer" ? "Baseline" : "Saanjh"}</span></span></li>`).join("");
+
+  renderRun(s);
+  if (s.ab === "done" && !abShown) loadAB();
+  if (s.ab === "running") $("#ab-status").textContent = "Running both policies through the day…";
+  if (s.ab === "error") { $("#ab-status").textContent = "The A/B day failed; see the terminal on the Pi."; $("#ab").disabled = false; }
+  $("#foot").textContent = s.parallel_events ? `Warning: ${s.parallel_events} moments with two sources closed on one output (simulated panel).` : "Data from the controller every second. Two sources are never closed on one output.";
+}
+
+function renderDay(s) {
+  const day = $("#day");
+  const pos = m => `${(m / 1440) * 100}%`;
+  let h = '<div class="track"></div><div class="eve" style="left:' + pos(1080) + ';width:' + pos(240) + '"></div>';
+  for (let hr = 0; hr <= 24; hr += 3) h += `<span class="hr" style="left:${pos(hr * 60)}">${String(hr).padStart(2, "0")}:00</span>`;
+  (s.upcoming || []).forEach(u => { h += `<i class="tick" style="left:${pos(u.min)}" title="${esc(u.t)} ${esc(u.do)} ${esc(u.arg)}"></i>`; });
+  h += `<i class="needle" style="left:${pos(s.grid_min || 0)}"></i>`;
+  day.innerHTML = h;
+  const nx = $("#next");
+  if (s.upcoming && s.upcoming.length) {
+    const u = s.upcoming[0];
+    const what = u.do === "limit" ? `load limit ${Math.round(u.arg * 100)} %` : (u.do === "fail" ? `${u.arg} fails` : `${u.arg} comes back`);
+    nx.innerHTML = `Evening test running: next step <b>${esc(u.t)}, ${esc(what)}</b>${s.upcoming.length > 1 ? `, then ${s.upcoming.length - 1} more` : ""}.`;
+  } else nx.textContent = "The shaded part of the day is the evening peak, 18:00 to 22:00.";
+}
+
+const ROWS = [
+  ["crit", "Critical output dark (min)", m => m.critical_unmet_min, "low", 0],
+  ["ess", "Essential lights dark (output-minutes)", m => m.essential_unmet_min, "low", 0],
+  ["trips", "Trips (load limit or overload)", m => m.trips, "low", 0],
+  ["moves", "Source changes", m => m.transfers, "low", 0],
+  ["shed", "Comfort load shed by plan (Wh)", m => m.curtailed_wh, null, 0],
+  ["served", "Energy served (%)", m => m.energy_served_pct, "high", 1],
+  ["band", "Energy at 216 to 244 V (%)", m => m.in_band6_pct, "high", 1],
+  ["mins", "Minutes in control", m => m.minutes, null, 0],
+];
+
+function tableHTML(ma, mb, curPolicy, critLabel) {
+  const mark = p => (curPolicy === p ? '<br><small style="font-weight:400;color:var(--ink-2)">in control now</small>' : "");
+  let h = `<thead><tr><th scope="col"></th><th scope="col">Baseline${mark("transfer")}</th><th scope="col">Saanjh${mark("saanjh")}</th></tr></thead><tbody>`;
+  ROWS.forEach(([k, label, f, better, dp]) => {
+    const a = ma ? f(ma) : null, b = mb ? f(mb) : null;
+    let ba = "", bb = "";
+    if (better && a != null && b != null && a !== b) {
+      const aWins = better === "low" ? a < b : a > b;
+      ba = aWins ? "best" : ""; bb = aWins ? "" : "best";
+    }
+    const lab = k === "crit" && critLabel ? `${critLabel} dark (min)` : label;
+    h += `<tr><th scope="row" style="font-weight:400">${esc(lab)}</th><td class="${ba}">${fmt(a, dp)}</td><td class="${bb}">${fmt(b, dp)}</td></tr>`;
+  });
+  return h + "</tbody>";
+}
+
+function renderRun(s) {
+  const crit = s.outputs.find(o => o.cls === "critical");
+  const critLabel = crit ? (crit.label.replace(new RegExp("^" + crit.id + "\\s*"), "") || outName(crit.id)) : null;
+  const ma = s.metrics.transfer && s.metrics.transfer.minutes > 0 ? s.metrics.transfer : null;
+  const mb = s.metrics.saanjh && s.metrics.saanjh.minutes > 0 ? s.metrics.saanjh : null;
+  $("#run").innerHTML = tableHTML(ma, mb, s.policy, critLabel);
+  window.__critLabel = critLabel;
+}
+
+/* ---------- A/B day ---------- */
+let abShown = false;
+async function loadAB() {
+  abShown = true;
+  const r = await fetch("/api/ab", { cache: "no-store" });
+  const ab = await r.json();
+  $("#ab").disabled = false;
+  if (ab.status !== "done") return;
+  $("#ab-status").textContent = `Done: replayed day ${ab.start}, Baseline as it runs on the Pi now${ab.transfer_variant === "original" ? " (original rules)" : ""}.`;
+  const A = ab.policies.transfer, B = ab.policies.saanjh;
+  let h = `<table>${tableHTML(A.metrics, B.metrics, null, window.__critLabel)}</table>`;
+  h += `<p class="lead" style="margin-top:.8rem">Bold is the better figure. The evening test: ${esc(ab.scenario.join("; "))}.</p>`;
+  h += '<div class="strips" role="img" aria-label="Output-minutes with essential lights dark in each ten minutes of the day, for each policy">';
+  [["Baseline", A], ["Saanjh", B]].forEach(([name, P]) => {
+    h += `<div class="strip-row"><b>${name}</b><div class="strip" data-p="${name}">` + P.series.map((x, i) =>
+      `<i data-d="${x.dark_min <= 0 ? 0 : Math.min(4, Math.ceil(x.dark_min / 10))}" data-i="${i}"></i>`).join("") + "</div></div>";
+  });
+  h += '<div class="axis"><div></div><div>';
+  for (let hr = 0; hr <= 24; hr += 3) h += `<span style="left:${(hr / 24) * 100}%">${String(hr).padStart(2, "0")}</span>`;
+  ab.scenario.forEach(x => { const m = /^(\d\d):(\d\d)/.exec(x); if (m) h += `<em style="left:${((+m[1] * 60 + +m[2]) / 1440) * 100}%" title="${esc(x)}"></em>`; });
+  h += '</div></div>';
+  h += '<div class="scale">Essential lights dark in each 10 minutes, in output-minutes:' +
+    ["0", "1 to 10", "11 to 20", "21 to 30", "31 to 40"].map((t, n) => `<span><i style="background:var(--dark${n})"></i>${t}</span>`).join("") + "</div></div>";
+  $("#ab-out").innerHTML = h;
+  const tip = $("#tip");
+  document.querySelectorAll("#ab-out .strip").forEach(strip => {
+    const P = strip.dataset.p === "Baseline" ? A : B;
+    strip.addEventListener("mousemove", ev => {
+      const t = ev.target.closest("i"); if (!t) { tip.style.display = "none"; return; }
+      const x = P.series[+t.dataset.i];
+      tip.innerHTML = `<b>${esc(strip.dataset.p)}, ${esc(x.t)} to ${esc(x.t.slice(0, 3))}${String(+x.t.slice(3) + 9).padStart(2, "0")}</b><br>${fmt(x.dark_min)} output-minutes with essentials dark<br>on average ${fmt(x.served)} of ${fmt(x.demand)} W served`;
+      tip.style.display = "block";
+      tip.style.left = Math.min(ev.clientX + 12, innerWidth - 220) + "px";
+      tip.style.top = (ev.clientY + 14) + "px";
+    });
+    strip.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  });
+}
+
+/* ---------- controls ---------- */
+function guarded(btn, path, body, label) {
+  // when armed, a test that switches real contactors needs a second press within 4 s
+  if (S && S.mode === "ARMED") {
+    if (!armedClick[path + JSON.stringify(body)]) {
+      armedClick[path + JSON.stringify(body)] = true;
+      btn.classList.add("confirm"); btn.textContent = `Press again: ${label}`;
+      setTimeout(() => { delete armedClick[path + JSON.stringify(body)]; btn.classList.remove("confirm"); btn.textContent = label; }, 4000);
+      return;
+    }
+    delete armedClick[path + JSON.stringify(body)];
+  }
+  btn.disabled = true;
+  post(path, body).finally(() => setTimeout(() => { btn.disabled = false; }, 600));
+}
+document.querySelectorAll(".policy button").forEach(b => b.addEventListener("click", () => {
+  if (S && S.policy === b.dataset.p) return;
+  guarded(b, "/api/policy", { name: b.dataset.p }, b.dataset.p === "transfer" ? "Baseline" : "Saanjh");
+}));
+$("#lim").addEventListener("input", e => { e.target.dataset.dirty = "1"; $("#limv").textContent = `${e.target.value} %`; });
+$("#lim").addEventListener("change", e => {
+  post("/api/limit", { factor: Number(e.target.value) / 100 }).finally(() => { delete e.target.dataset.dirty; });
+});
+$("#scen").addEventListener("click", e => guarded(e.target, "/api/scenario", {}, "Run evening test"));
+$("#cancel").addEventListener("click", e => guarded(e.target, "/api/cancel", {}, "Cancel tests"));
+$("#reset").addEventListener("click", e => { post("/api/reset"); });
+$("#ab").addEventListener("click", () => {
+  abShown = false; $("#ab").disabled = true; $("#ab-out").innerHTML = "";
+  $("#ab-status").textContent = "Running both policies through the day…";
+  post("/api/ab");
+});
+$("#theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("saanjh-theme", root.dataset.theme); } catch (e) {}
+});
+try { const t = localStorage.getItem("saanjh-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    const s = await r.json();
+    if (s && s.sources) { S = s; render(s); }
+    $("#lost").classList.remove("on");
+  } catch (e) {
+    $("#lost").classList.add("on");
+  } finally {
+    setTimeout(poll, 1000);
+  }
+}
+poll();
+</script>
+</body>
+</html>

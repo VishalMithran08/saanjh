@@ -1,0 +1,6 @@
+numpy>=1.26
+scikit-learn>=1.4
+lightgbm>=4.0
+statsmodels>=0.14
+matplotlib>=3.8
+cairosvg>=2.7

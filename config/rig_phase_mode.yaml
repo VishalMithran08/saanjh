@@ -1,0 +1,114 @@
+# Saanjh v3.1 on the crossbar panel - PHASE MODE (three-phase DT emulated by three sources)
+#
+#   AC source  = phase R      Inverter 1 = phase Y      Inverter 2 = phase B
+#   Contactor groups 1-4 = homes H1-H4; within a group, one contactor per phase (interlocked),
+#   so a "lineman move" of a home to another phase is a break-before-make contactor change.
+#   This is the switching a phase-reassignment prototype is built for.
+#
+# Scaled phase ratings are 120 W (the real inverters are 200 W). Three homes start on R, so R is
+# overloaded at the evening peak: DT-protection mode caps only R's homes, the console suggests a
+# move, and the topology learner must notice the move from voltages alone.
+# Relay pins and meter addresses are placeholders until the wiring is traced.
+
+name: "Crossbar panel, phase mode"
+mode: phase
+seed: 1
+time: {start: "17:00", end: "23:30", tick_min: 1, block_min: 15}
+
+sources:
+  R: {kind: phase, label: "AC source (phase R)", rating_w: 120, v_nom: 230, meter: dt_r}
+  Y: {kind: phase, label: "Inverter 1 (phase Y)", rating_w: 120, v_nom: 226, meter: dt_y, wander_v: 1.2, droop_v_per_a: 5}
+  B: {kind: phase, label: "Inverter 2 (phase B)", rating_w: 120, v_nom: 224, meter: dt_b, wander_v: 1.2, droop_v_per_a: 5}
+
+critical: {source: R, w: 10, label: "clinic lamp, never capped"}
+
+homes:
+  H1:
+    label: "Home 1"
+    meter: m1
+    phase: R
+    floor_w: 14
+    supply: {R: K1, Y: K2, B: K3}
+    indicator: h1_buzz
+    circuits:
+      essential: {w: 12}
+      comfort: {w: 9, relay: h1_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 20, relay: h1_heavy, start: ["18:45", "20:15"], dur_min: [90, 180]}     # cooler
+      heavy2: {w: 20, relay: h1_heavy2, start: ["19:00", "21:00"], dur_min: [20, 60]}    # geyser / iron
+  H2:
+    label: "Home 2 (e-rickshaw)"
+    meter: m2
+    phase: R
+    floor_w: 14
+    supply: {R: K5, Y: K6, B: K7}
+    indicator: h2_buzz
+    circuits:
+      essential: {w: 12}
+      comfort: {w: 9, relay: h2_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 20, relay: h2_heavy, start: ["18:45", "20:15"], dur_min: [90, 180]}     # cooler
+      heavy2: {w: 20, relay: h2_heavy2, start: ["19:00", "21:00"], dur_min: [20, 60]}    # geyser / iron
+      ev: {w: 20, relay: h2_ev, start: ["18:30", "19:30"], dur_min: [120, 200], opted_in: true}
+  H3:
+    label: "Home 3"
+    meter: m3
+    phase: R
+    floor_w: 11
+    supply: {R: K9, Y: K10, B: K11}
+    indicator: h3_buzz
+    circuits:
+      essential: {w: 9}
+      comfort: {w: 7, relay: h3_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 28, relay: h3_heavy, start: ["18:45", "20:15"], dur_min: [60, 150]}     # cooler
+  H4:
+    label: "Home 4"
+    meter: m4
+    phase: Y
+    floor_w: 17
+    supply: {R: K13, Y: K14, B: K15}
+    indicator: h4_buzz
+    circuits:
+      essential: {w: 15}
+      comfort: {w: 9, relay: h4_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 20, relay: h4_heavy, start: ["18:45", "20:15"], dur_min: [90, 180]}     # cooler
+      heavy2: {w: 20, relay: h4_heavy2, start: ["19:00", "21:00"], dur_min: [20, 60]}    # geyser / iron
+
+relays:
+  coil_enable: null
+  banks:
+    rig:
+      driver: gpiozero
+      active_low: true
+      pins: {K1: 5, K2: 6, K3: 12, K4: 13, K5: 16, K6: 17, K7: 18, K8: 19,
+             K9: 20, K10: 21, K11: 22, K12: 23, K13: 24, K14: 25, K15: 26, K16: 27}
+    homes:
+      driver: mcp23017
+      address: 0x20
+      i2c_bus: 1
+      active_low: true
+      pins: {h1_comfort: 0, h1_heavy: 1, h1_heavy2: 2, h2_comfort: 3, h2_heavy: 4, h2_heavy2: 5, h2_ev: 6,
+             h3_comfort: 7, h3_heavy: 8, h4_comfort: 9, h4_heavy: 10, h4_heavy2: 11,
+             h1_buzz: 12, h2_buzz: 13, h3_buzz: 14, h4_buzz: 15}
+
+meters:
+  bus: {port: /dev/ttyUSB0, baud: 9600}
+  devices:
+    dt_r: {type: pzem016, address: 1}
+    dt_y: {type: pzem016, address: 2}
+    dt_b: {type: pzem004t, address: 9}    # a third source meter is needed for phase identification
+    m1:   {type: pzem004t, address: 3}
+    m2:   {type: pzem004t, address: 4}
+    m3:   {type: pzem004t, address: 5}
+    m4:   {type: pzem004t, address: 6}
+
+saanjh:
+  warning_depth: 0.10
+  stage_b_approved: false
+  phase_aware: true
+  send_ahead_min: 60
+  retry_min: 15
+  correction_min: 45
+  lift_early_min: 30
+
+headend: {latency_min: [10, 45], delivery: 0.92}
+node: {protect_phases: true}
+interlock: {dead_time_s: 0.3, min_dwell_s: 1.0}

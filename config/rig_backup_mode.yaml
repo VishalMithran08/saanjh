@@ -1,0 +1,123 @@
+# Saanjh v3.1 on the crossbar panel - BACKUP MODE (single-phase DT)
+#
+#   AC source  = the distribution transformer (DT), single phase, scaled rating 300 W
+#   Inverter 1 = DT battery (emulated: a home is moved onto it, removing that load from the DT)
+#   Inverter 2 = Home 4's own inverter (inverter shifts)
+#   Contactor groups 1-4 = homes H1-H4; within a group, one contactor per source (interlocked)
+#
+# EVERYTHING UNDER relays: AND meters: IS A PLACEHOLDER until you trace the panel's wiring
+# (python -m saanjh_rig.tools.trace). Channel names K1..K16 follow the photo: group g, position p
+# -> K(4(g-1)+p). Pins are BCM GPIO numbers on the Pi 5 header. Mock runs ignore pins and ports.
+
+name: "Crossbar panel, backup mode"
+mode: backup
+seed: 1
+time: {start: "17:00", end: "23:30", tick_min: 1, block_min: 15}
+
+sources:
+  GRID: {kind: phase, label: "AC source (the DT)", rating_w: 300, v_nom: 230, meter: dt}
+  BATT: {kind: dt_battery, label: "Inverter 1 + battery (DT battery)", rating_w: 180, v_nom: 225,
+         meter: inv1, dc_meter: dc1, battery_wh: 84}
+  HINV: {kind: home_inverter, label: "Inverter 2 + battery (H4's inverter)", rating_w: 180, v_nom: 225,
+         dc_meter: dc2, battery_wh: 84}
+
+critical: {source: GRID, w: 10, label: "clinic lamp (the panel's Load lamp), never capped"}
+
+homes:
+  H1:
+    label: "Home 1"
+    meter: m1
+    floor_w: 14
+    supply: {GRID: K1, BATT: K2}
+    indicator: h1_buzz
+    circuits:
+      essential: {w: 12}
+      comfort: {w: 9, relay: h1_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 20, relay: h1_heavy, start: ["18:45", "20:15"], dur_min: [90, 180]}     # cooler
+      heavy2: {w: 20, relay: h1_heavy2, start: ["19:00", "21:00"], dur_min: [20, 60]}    # geyser / iron
+  H2:
+    label: "Home 2 (e-rickshaw)"
+    meter: m2
+    floor_w: 14
+    supply: {GRID: K5, BATT: K6}
+    indicator: h2_buzz
+    circuits:
+      essential: {w: 12}
+      comfort: {w: 9, relay: h2_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 20, relay: h2_heavy, start: ["18:45", "20:15"], dur_min: [90, 180]}     # cooler
+      heavy2: {w: 20, relay: h2_heavy2, start: ["19:00", "21:00"], dur_min: [20, 60]}    # geyser / iron
+      ev: {w: 20, relay: h2_ev, start: ["18:30", "19:30"], dur_min: [120, 200], opted_in: true}
+  H3:
+    label: "Home 3"
+    meter: m3
+    floor_w: 11
+    supply: {GRID: K9, BATT: K10}
+    indicator: h3_buzz
+    circuits:
+      essential: {w: 9}
+      comfort: {w: 7, relay: h3_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 28, relay: h3_heavy, start: ["18:45", "20:15"], dur_min: [60, 150]}     # cooler
+  H4:
+    label: "Home 4 (has an inverter)"
+    meter: m4
+    floor_w: 17
+    supply: {GRID: K13, BATT: K14, HINV: K15}
+    inverter: HINV
+    indicator: h4_buzz
+    circuits:
+      essential: {w: 15}
+      comfort: {w: 9, relay: h4_comfort, on_at: ["18:00", "19:30"], off_at: ["22:00", "23:00"]}
+      heavy: {w: 20, relay: h4_heavy, start: ["18:45", "20:15"], dur_min: [90, 180]}     # cooler
+      heavy2: {w: 20, relay: h4_heavy2, start: ["19:00", "21:00"], dur_min: [20, 60]}    # geyser / iron
+
+relays:
+  coil_enable: null            # set to a channel if you fit a master contactor for the coil supply
+  banks:
+    rig:                       # the panel's four 4-channel relay modules (active-low inputs)
+      driver: gpiozero
+      active_low: true
+      pins: {K1: 5, K2: 6, K3: 12, K4: 13, K5: 16, K6: 17, K7: 18, K8: 19,
+             K9: 20, K10: 21, K11: 22, K12: 23, K13: 24, K14: 25, K15: 26, K16: 27}
+    homes:                     # the new homes board: MCP23017 at 0x20 driving an 8+8 relay/buzzer board
+      driver: mcp23017
+      address: 0x20
+      i2c_bus: 1
+      active_low: true
+      pins: {h1_comfort: 0, h1_heavy: 1, h1_heavy2: 2, h2_comfort: 3, h2_heavy: 4, h2_heavy2: 5, h2_ev: 6,
+             h3_comfort: 7, h3_heavy: 8, h4_comfort: 9, h4_heavy: 10, h4_heavy2: 11,
+             h1_buzz: 12, h2_buzz: 13, h3_buzz: 14, h4_buzz: 15}
+
+meters:
+  bus: {port: /dev/ttyUSB0, baud: 9600}
+  devices:
+    dt:   {type: pzem016, address: 1}     # existing PZEM on the AC source
+    inv1: {type: pzem016, address: 2}     # existing PZEM on inverter 1
+    m1:   {type: pzem004t, address: 3}    # new, one per home
+    m2:   {type: pzem004t, address: 4}
+    m3:   {type: pzem004t, address: 5}
+    m4:   {type: pzem004t, address: 6}
+    dc1:  {type: pzem017, address: 7, port: /dev/ttyUSB1}   # only if the DC meters talk Modbus
+    dc2:  {type: pzem017, address: 8, port: /dev/ttyUSB1}
+
+saanjh:
+  warning_depth: 0.10          # cuts up to 10%: meters only warn
+  stage_b_approved: true       # deeper cuts may trip meters (only with the regulator's approval)
+  darkness_ceiling_min: 30
+  send_ahead_min: 60
+  retry_min: 15
+  correction_min: 45
+  lift_early_min: 30
+  over_threshold_min: 5
+  lockout_min: [3, 6]
+  compliance: 0.5
+
+headend: {latency_min: [10, 45], delivery: 0.92}
+
+node:
+  protect_phases: true
+  shift_min: 30
+  slot_min: 15
+  inverter_min_v: 11.9
+  battery_min_soc: 0.30
+
+interlock: {dead_time_s: 0.3, min_dwell_s: 1.0}

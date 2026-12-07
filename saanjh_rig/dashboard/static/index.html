@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saanjh Bench Console</title>
+<style>
+:root{
+  --bg:#f6f7f6; --panel:#ffffff; --ink:#1f2a24; --sub:#52514e; --muted:#8a8f8c; --grid:#e6e8e6; --tint:#f3f5f3;
+  --green:#009530; --blue:#2a78d6; --orange:#eb6834; --violet:#6250d6; --red:#c62828; --amber:#b26a00;
+  --ok-bg:#e7f5ec; --warn-bg:#fff3e0; --bad-bg:#fdecea; --info-bg:#eaf2fc;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111513; --panel:#1a201d; --ink:#e8ece9; --sub:#b7beb9; --muted:#7f8783; --grid:#2c3430; --tint:#202723;
+    --green:#3fbf6a; --blue:#5a9be6; --orange:#f08a5d; --violet:#8f80ec; --red:#ef6b6b; --amber:#e0a246;
+    --ok-bg:#16301f; --warn-bg:#33270f; --bad-bg:#3a1a1a; --info-bg:#172a42;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111513; --panel:#1a201d; --ink:#e8ece9; --sub:#b7beb9; --muted:#7f8783; --grid:#2c3430; --tint:#202723;
+  --green:#3fbf6a; --blue:#5a9be6; --orange:#f08a5d; --violet:#8f80ec; --red:#ef6b6b; --amber:#e0a246;
+  --ok-bg:#16301f; --warn-bg:#33270f; --bad-bg:#3a1a1a; --info-bg:#172a42;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Liberation Sans",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:baseline;padding:14px 20px;border-bottom:1px solid var(--grid);background:var(--panel)}
+header h1{font-size:18px;margin:0;font-weight:650}
+header .clock{font:600 28px/1 ui-monospace,"DejaVu Sans Mono",monospace;color:var(--green)}
+header .meta{color:var(--sub)}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px;padding:16px 20px;max-width:1500px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr;padding:12px 16px}}
+.card{background:var(--panel);border:1px solid var(--grid);border-radius:10px;padding:14px 16px}
+.card h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--sub);margin:0 0 10px;font-weight:650}
+.span2{grid-column:1/-1}
+svg text{fill:var(--sub);font-size:11px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--sub);font-size:12px;margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 7px)!important;height:2px}
+.homes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.home{border:1px solid var(--grid);border-radius:10px;padding:12px;background:var(--tint)}
+.home .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.home .name{font-weight:650}
+.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.03em}
+.b-OK{background:var(--ok-bg);color:var(--green)} .b-WARN{background:var(--warn-bg);color:var(--amber)}
+.b-LOCKOUT,.b-ROTATED,.b-OFF{background:var(--bad-bg);color:var(--red)} .b-BACKUP{background:var(--info-bg);color:var(--blue)}
+.big{font:650 22px/1.2 ui-monospace,"DejaVu Sans Mono",monospace;margin:6px 0 2px}
+.bar{position:relative;height:10px;border-radius:5px;background:var(--grid);margin:8px 0 4px;overflow:visible}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--green)}
+.bar .mark{position:absolute;top:-4px;bottom:-4px;width:2px;border-radius:1px}
+.small{font-size:12px;color:var(--sub)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+label{font-size:12px;color:var(--sub)}
+input,select{font:inherit;padding:6px 8px;border-radius:6px;border:1px solid var(--grid);background:var(--panel);color:var(--ink);width:84px}
+button{font:inherit;font-weight:600;padding:7px 12px;border-radius:7px;border:1px solid var(--grid);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--green);border-color:var(--green);color:#fff}
+button.danger{background:var(--red);border-color:var(--red);color:#fff}
+.log{font:12px/1.5 ui-monospace,"DejaVu Sans Mono",monospace;max-height:320px;overflow:auto;white-space:pre-wrap}
+.log .who{color:var(--muted)}
+.sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--grid);color:var(--sub);margin-left:4px}
+.notice{padding:8px 10px;border-radius:8px;background:var(--info-bg);color:var(--ink);font-size:13px;margin:6px 0}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--grid);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.12);display:none;white-space:nowrap}
+.chartwrap{position:relative}
+</style>
+</head>
+<body>
+<header>
+  <h1>Saanjh v3.1 bench console</h1>
+  <span class="clock" id="clock">--:--</span>
+  <span class="meta" id="title"></span>
+  <span class="meta" id="eventline"></span>
+</header>
+<main>
+  <section class="card">
+    <h2>Transformer load against the budget</h2>
+    <div class="chartwrap"><svg id="chart" viewBox="0 0 760 300" width="100%" role="img" aria-label="DT load and budget"></svg><div class="tip" id="tip"></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section class="card">
+    <h2>Operator</h2>
+    <div id="pending"></div>
+    <div class="row">
+      <label>Cut %<br><input id="cut" type="number" value="20" min="1" max="50"></label>
+      <label>From<br><input id="start" value="19:00"></label>
+      <label>To<br><input id="end" value="22:00"></label>
+    </div>
+    <div class="row">
+      <button class="primary" onclick="post('/api/declare',{cut:+v('cut'),start:v('start'),end:v('end'),by:'operator-1'})">Declare (operator 1)</button>
+      <button onclick="post('/api/approve',{by:'operator-2'})">Approve (operator 2)</button>
+    </div>
+    <div class="row"><button class="danger" onclick="post('/api/kill',{by:'operator'})">Kill switch: lift all limits</button></div>
+    <h2 style="margin-top:14px">Lineman and topology</h2>
+    <div id="advice" class="small">No rebalancing advice.</div>
+    <div class="row">
+      <button onclick="post('/api/apply_advice',{})">Lineman applied the advice</button>
+      <button onclick="post('/api/accept_flags',{})">Accept learner flags</button>
+    </div>
+    <h2 style="margin-top:14px">Test</h2>
+    <div class="row">
+      <select id="drophome"></select>
+      <button onclick="post('/api/drop',{home:v('drophome'),kind:'lift',n:3})">Lose its next 3 lift commands</button>
+    </div>
+  </section>
+  <section class="card span2">
+    <h2>Homes <span class="small" style="text-transform:none;letter-spacing:0">bar = power now; green tick = floor, orange tick = Saanjh limit</span></h2>
+    <div class="homes" id="homes"></div>
+  </section>
+  <section class="card">
+    <h2>Sources</h2>
+    <div class="sources" id="sources"></div>
+  </section>
+  <section class="card">
+    <h2>Event log</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+<script>
+const COLORS = ['--green','--blue','--violet','--orange'];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const v = id => document.getElementById(id).value;
+async function post(url, body){
+  try{ const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+       const j = await r.json(); if(j.error) alert(j.error); if(j.ok===false) alert('Not approved: a different person must approve.'); refresh(); }
+  catch(e){ alert('Console lost the controller: '+e); }
+}
+const hm = t => { t=Math.round(t)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); };
+const esc = s => String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let last = null;
+
+function drawChart(st){
+  const svg = document.getElementById('chart'); const W=760,H=300,L=46,R=12,T=12,B=28;
+  const rows = st.series; if(!rows.length){ svg.innerHTML=''; return; }
+  const phases = st.phases, multi = phases.length>1;
+  const keys = multi ? phases.map(p=>'p_'+p) : ['dt_load'];
+  const bkeys = multi ? phases.map(p=>'budget_'+p) : ['budget_dt'];
+  const t0 = rows[0].t, t1 = Math.max(rows[rows.length-1].t, t0+60);
+  let ymax = 10;
+  rows.forEach(r=>{ keys.concat(bkeys).forEach(k=>{ if(r[k]!=='' && r[k]!=null) ymax=Math.max(ymax,+r[k]); }); });
+  phases.forEach(p=>{ ymax=Math.max(ymax, st.sources[p].rating*1.05); });
+  ymax = Math.ceil(ymax/50)*50;
+  const x = t => L+(t-t0)/(t1-t0)*(W-L-R), y = w => T+(1-w/ymax)*(H-T-B);
+  let g = '';
+  for(let k=0;k<=5;k++){ const w=ymax*k/5; g+=`<line x1="${L}" x2="${W-R}" y1="${y(w)}" y2="${y(w)}" stroke="${css('--grid')}" stroke-width="1"/><text x="${L-6}" y="${y(w)+4}" text-anchor="end">${Math.round(w)} W</text>`; }
+  const step = (t1-t0)>240?60:30;
+  for(let t=Math.ceil(t0/step)*step;t<=t1;t+=step){ g+=`<text x="${x(t)}" y="${H-8}" text-anchor="middle">${hm(t)}</text>`; }
+  phases.forEach((p,i)=>{ const rt=st.sources[p].rating; g+=`<line x1="${L}" x2="${W-R}" y1="${y(rt)}" y2="${y(rt)}" stroke="${css('--red')}" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>`; });
+  keys.forEach((k,i)=>{
+    const col = css(COLORS[i%COLORS.length]);
+    const bk = bkeys[i]; let bp='', open=false;
+    rows.forEach((r,j)=>{ if(r[bk]===''||r[bk]==null){open=false;return;} bp += (open?'L':'M')+x(r.t)+','+y(+r[bk]); open=true; });
+    if(bp) g+=`<path d="${bp}" fill="none" stroke="${multi?col:css('--ink')}" stroke-width="1.5" stroke-dasharray="5 4" opacity=".8"/>`;
+    const d = rows.map((r,j)=>(j?'L':'M')+x(r.t)+','+y(+r[k])).join('');
+    g+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+  });
+  g+=`<line id="cross" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="${css('--muted')}" stroke-width="1" visibility="hidden"/>`;
+  svg.innerHTML = g;
+  const leg = keys.map((k,i)=>`<span><i style="background:${css(COLORS[i%COLORS.length])}"></i>${multi?'phase '+phases[i]+' load':'DT load'}</span>`).join('')
+     + `<span><i class="dash"></i>budget during a cut</span><span><i style="background:${css('--red')};opacity:.7"></i>rating</span>`;
+  document.getElementById('legend').innerHTML = leg;
+  svg.onmousemove = ev => {
+    const bb = svg.getBoundingClientRect(), px = (ev.clientX-bb.left)/bb.width*W;
+    if(px<L||px>W-R) return hideTip();
+    const t = t0+(px-L)/(W-L-R)*(t1-t0); let best=rows[0];
+    rows.forEach(r=>{ if(Math.abs(r.t-t)<Math.abs(best.t-t)) best=r; });
+    const c = document.getElementById('cross'); c.setAttribute('x1',x(best.t)); c.setAttribute('x2',x(best.t)); c.setAttribute('visibility','visible');
+    const tip = document.getElementById('tip'); tip.style.display='block';
+    tip.innerHTML = `<b>${hm(best.t)}</b><br>`+keys.map((k,i)=>`${multi?phases[i]:'DT'}: ${(+best[k]).toFixed(0)} W`+(best[bkeys[i]]!==''?` / budget ${(+best[bkeys[i]]).toFixed(0)} W`:'')).join('<br>');
+    tip.style.left = Math.min(bb.width-170, Math.max(0,(ev.clientX-bb.left)+12))+'px'; tip.style.top='8px';
+  };
+  svg.onmouseleave = hideTip;
+}
+function hideTip(){ document.getElementById('tip').style.display='none'; const c=document.getElementById('cross'); if(c) c.setAttribute('visibility','hidden'); }
+
+function drawHomes(st){
+  const el = document.getElementById('homes'); let html='';
+  Object.entries(st.homes).forEach(([h,x])=>{
+    const scale = Math.max(80, x.want*1.15, (x.limit||0)*1.15);
+    const pct = w => Math.min(100, 100*w/scale);
+    const learned = x.learned && x.learned!==x.recorded ? `<span class="pill" style="color:var(--orange)">learner: ${x.learned}</span>` : '';
+    html += `<div class="home"><div class="top"><span class="name">${esc(x.label)}</span><span class="badge b-${x.state}">${x.state}</span></div>
+      <div class="big">${x.p.toFixed(1)} W</div><div class="small">wants ${x.want.toFixed(0)} W &middot; ${x.v? x.v.toFixed(1)+' V':'no supply'}</div>
+      <div class="bar"><div class="fill" style="width:${pct(x.p)}%;background:${x.state==='BACKUP'?'var(--blue)':'var(--green)'}"></div>
+        <div class="mark" style="left:${pct(x.floor)}%;background:var(--green)" title="floor"></div>
+        ${x.limit!=null?`<div class="mark" style="left:${pct(x.limit)}%;background:var(--orange)" title="limit"></div>`:''}</div>
+      <div class="small">floor ${x.floor.toFixed(0)} W &middot; limit ${x.limit!=null? x.limit.toFixed(0)+' W ('+x.mode+')':'none'}${x.pending?' &middot; <b style="color:var(--amber)">command in flight</b>':''}</div>
+      <div class="small">on ${x.source||'nothing'} &middot; map: ${x.recorded}${learned} &middot; dark ${x.dark.toFixed(0)} min</div></div>`;
+  });
+  el.innerHTML = html;
+  const sel = document.getElementById('drophome');
+  if(!sel.options.length) Object.keys(st.homes).forEach(h=>{ const o=document.createElement('option'); o.value=h; o.textContent=h; sel.appendChild(o); });
+}
+
+function drawSources(st){
+  let html='';
+  Object.entries(st.sources).forEach(([s,x])=>{
+    const pct = Math.min(100, 100*x.p/x.rating);
+    const dc = x.dc ? ` &middot; battery ${x.dc.v.toFixed(2)} V` + (x.dc.soc!=null?` (${Math.round(100*x.dc.soc)}%)`:'') + (x.dc.tripped?' <b style="color:var(--red)">OFF</b>':'') : '';
+    html += `<div><div class="small"><b style="color:var(--ink)">${s}</b> ${esc(x.label)}</div>
+      <div class="bar"><div class="fill" style="width:${pct}%;background:${pct>100?'var(--red)':'var(--blue)'}"></div></div>
+      <div class="small">${x.p.toFixed(0)} W of ${x.rating.toFixed(0)} W &middot; ${x.v.toFixed(1)} V${dc}</div></div>`;
+  });
+  document.getElementById('sources').innerHTML = html;
+}
+
+async function refresh(){
+  let st;
+  try{ st = await (await fetch('/api/state')).json(); }catch(e){ return; }
+  last = st;
+  document.getElementById('clock').textContent = st.clock;
+  document.getElementById('title').textContent = st.name + (st.finished?' (run finished)':'');
+  const ev = st.event;
+  document.getElementById('eventline').innerHTML = ev ? `<b>${ev.kind==='cut'?'Cut '+Math.round(ev.cut*100)+'%':'DT protection'}</b> ${ev.t0}-${ev.t1} &middot; ${ev.mode}`+
+     (ev.c && Object.keys(ev.c).length? ' &middot; cap '+Object.entries(ev.c).map(([p,c])=>p+' '+(c==null?'none':c+' W')).join(', '):'') +
+     (ev.progress && ev.progress[1]? ` &middot; <b>${ev.progress[0]}/${ev.progress[1]}</b> blocks within budget` : '') : 'no event';
+  document.getElementById('pending').innerHTML = st.pending ? `<div class="notice">Cut of ${Math.round(st.pending.cut*100)}% declared by ${esc(st.pending.declared_by)}, waiting for a second person to approve.</div>` : '';
+  document.getElementById('advice').innerHTML = st.advice && st.advice.length ? st.advice.map(a=>`Move <b>${a.home}</b> from ${a.frm} to ${a.to}: heaviest phase ${Math.round(a.before*100)}% &rarr; ${Math.round(a.after*100)}% of rating`).join('<br>') : 'No rebalancing advice.';
+  drawChart(st); drawHomes(st); drawSources(st);
+  document.getElementById('log').innerHTML = st.log.slice().reverse().map(([t,w,m])=>`${t} <span class="who">${w.padEnd(9)}</span> ${esc(m)}`).join('\n');
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>
