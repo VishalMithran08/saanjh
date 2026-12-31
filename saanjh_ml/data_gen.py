@@ -49,7 +49,10 @@ def weather(D=150, seed=0):
                 dow=(d + 6) % 7, D=D)
 
 
-def make_homes(N, rng, p_inv=0.30):
+def make_homes(N, rng, p_inv=0.30, mix=None):
+    """mix scales cooler and AC ownership, e.g. dict(cooler=1.4, ac=3.0) for a better-off feeder."""
+    mix = mix or {}
+    mc, ma = mix.get("cooler", 1.0), mix.get("ac", 1.0)
     size = rng.choice([1, 2, 3], N, p=[0.35, 0.45, 0.20])
     return dict(
         size=size,
@@ -58,8 +61,8 @@ def make_homes(N, rng, p_inv=0.30):
         has_tv=rng.random(N) < 0.75, w_tv=rng.uniform(60, 110, N),
         has_fridge=rng.random(N) < 0.25 + 0.15 * size, fridge_avg=rng.uniform(45, 70, N),
         fridge_rated=rng.uniform(110, 160, N),
-        has_cooler=rng.random(N) < 0.15 + 0.12 * size, w_cooler=rng.uniform(150, 220, N),
-        has_ac=rng.random(N) < np.where(size == 3, 0.14, np.where(size == 2, 0.04, 0.0)),
+        has_cooler=rng.random(N) < np.minimum((0.15 + 0.12 * size) * mc, 0.95), w_cooler=rng.uniform(150, 220, N),
+        has_ac=rng.random(N) < np.minimum(np.where(size == 3, 0.14, np.where(size == 2, 0.04, 0.0)) * ma, 0.9),
         w_ac=rng.uniform(1100, 1500, N),
         has_pump=rng.random(N) < 0.35, has_iron=rng.random(N) < 0.5, has_erick=rng.random(N) < 0.03,
         has_inv=rng.random(N) < p_inv, base=rng.uniform(20, 55, N), shift=rng.integers(-2, 3, N))
@@ -110,12 +113,12 @@ def home_loads(W, H, rng):
     return L.astype(np.float32), need, ess
 
 
-def feeder(D=150, seed=7):
+def feeder(D=150, seed=7, mix=None):
     """Generate the whole feeder. Returns a dict of arrays (kW unless noted)."""
     rng = np.random.default_rng(seed)
     W = weather(D, seed)
     N = sum(DT_SIZES)
-    H = make_homes(N, rng)
+    H = make_homes(N, rng, mix=mix)
     L_w, need_w, ess_w = home_loads(W, H, rng)
     dt_of = np.repeat(np.arange(len(DT_SIZES)), DT_SIZES)
     J = len(DT_SIZES)
