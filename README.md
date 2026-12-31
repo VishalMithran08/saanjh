@@ -6,7 +6,7 @@ clinics, water pumps and street lights all go dark together. Saanjh shares the s
 essential loads stay on, and only flexible loads (appliances, pumps, battery charging) pause.
 
 Team PSG iTech, PSG Institute of Technology and Applied Research, for Schneider Electric Yuva Yodha
-2026, Challenge 03: Dhanya C S (lead), Bhavan Krithik, Vishal Mitaran D, Joshitha T.
+2026, Challenge 03: Vishal Mitaran D (lead), Dhanya C S, Bhavan Krithik, Joshitha T.
 
 ## What the prototype is
 
@@ -55,6 +55,43 @@ a conventional automatic transfer rule with no load control, and Saanjh.
 
 The cost: Saanjh paused 194 Wh of appliance energy.
 
+## New: two promises that correct themselves (simulation)
+
+Limiting homes through their meters instead of cutting feeders already exists. What we add is a promise to both
+sides, and one rule that keeps it:
+
+- **To the grid:** each transformer stays within the limit Saanjh accepted in 95 % of 15-minute blocks.
+- **To each home:** its essentials stay on for 95 % of the evenings it is limited.
+- If both can't be kept tonight, Saanjh says so at 6 pm and tells the utility how many kW it is short.
+
+After a miss a safety margin goes up; after a success it comes down 24 times more slowly, so it settles when
+about 4 cases in 100 are misses. A home's floor moves +96 W after a confirmed missed call and -4 W after a good
+evening. The transformer's margin follows the same rule, from its own meter.
+
+![Share of time each transformer stayed within the promised limit](docs/two_promises.svg)
+
+Ten simulated summers that were kept out of the design (6 transformers, 1,200 homes, 90 shortage evenings each):
+
+| | Blocks within the limit | Limited evenings with essentials on | Homes short more than 1 time in 10 | Cut the utility can count on |
+|---|---|---|---|---|
+| One limit for every home | 95.3 % | 78.1 % | 53.3 % | 10.0 % |
+| Saanjh before, margin set by hand | 72.5 % | 98.1 % | 5.0 % | none |
+| Saanjh before, forecast model's own 95 % band | 91.8 % | 96.4 % | 10.5 % | none |
+| **Saanjh with two promises** | **95.3 %** | **97.8 %** | **0.3 %** | **6.8 %** |
+
+The cost: with home limits alone, no relays or batteries, Saanjh accepted about two-thirds of the cut asked for and
+refused the rest in advance. This has not run on the panel or on real meters.
+
+```bash
+cd saanjh_ml
+python two_promises.py 12          # one summer, every method, under a minute
+python two_promises_study.py       # the ten summers and the stress tests
+```
+
+The rule is adaptive conformal inference (Gibbs and Candès, 2021) used as a controller (Lekeufack et al.,
+Conformal Decision Theory, 2023). The closest use we found in power systems is a voltage-control margin by
+Tekumalla and Pullaguram (2026).
+
 ## What is in this repository
 
 | Folder | What it holds |
@@ -65,7 +102,7 @@ The cost: Saanjh paused 194 Wh of appliance energy.
 | `saanjh_rig/tools/` | A read-only RS-485 bus scan |
 | `config/panel.yaml` | The panel map: relay modules, meters, outputs, limits and timings |
 | `tests/` | The pytest suite |
-| `saanjh_ml/` | The offline ML layer: synthetic feeder, day-ahead forecasts, personal floors, theft screen |
+| `saanjh_ml/` | The offline ML layer: synthetic feeder, day-ahead forecasts, personal floors, theft screen, two promises |
 | `data/` | Recorded phase voltages used to replay the grid in simulation |
 | `sql/`, `docs/` | MariaDB tables and Grafana panel queries |
 
@@ -102,6 +139,6 @@ environment variable; no passwords or API keys are stored in this repository.
 
 ## Version
 
-This snapshot is the controller as of 1 December 2026, with 52 tests. The live priority controls in
-the console and the further tests used on 5 December (104 tests in all) were added on the lab's
-Raspberry Pi and will be pushed from there.
+This snapshot is the controller as of 1 December 2026, with 52 tests, plus the two-promises study of
+29 December, with 21 more. The live priority controls in the console and the further controller tests used
+on 5 December (104 tests in all) were added on the lab's Raspberry Pi and will be pushed from there.
